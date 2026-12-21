@@ -50,7 +50,6 @@ from usd_chunks import chunk_core as core
 from usd_chunks import chunk_registry
 from usd_chunks.chunk_flags import ChunkFlags
 from usd_chunks.chunk_notice import ChunkNoticeAlias, NoticeConnection
-from usd_chunks.frontends.blender import eyedropper
 from usd_chunks.frontends.blender import factory as chunk_blender
 from usd_chunks.graph import engine as chunk_graph
 from usd_chunks import chunk_stage
@@ -722,15 +721,12 @@ class USDCHUNKS_OT_node_help(bpy.types.Operator):
 
 
 class USDCHUNKS_OT_pin_prim(bpy.types.Operator):
-    """Fill a PRIM_SELECTION param from the viewport.
+    """Pull the viewport-picked prim(s) into a PRIM_SELECTION param.
 
-    Blender's counterpart of chunk_qt_widgets.py's pin_prim(). If the viewport picker
-    already has prims, the button copies them into the field, joined by commas. With
-    nothing picked, the button arms an eyedropper: the next plain left-click in the live
-    3D viewport picks the prim under the cursor and writes it into this field. Esc or
-    right-click cancels. That path is the one that works on macOS, where Ctrl+left-click
-    is delivered to apps as a right-click, so the Ctrl+Click picker never runs. Nothing
-    picked and no live view is still a misfire, not an instruction to erase.
+    Blender's counterpart of chunk_qt_widgets.py's pin_prim() -- same read
+    (SceneSender.get_selected_prims(), which chunk_blender_addon.BlenderScene answers from
+    set_picked_prim_paths below), same join-by-comma write. Nothing selected is a misfire,
+    not an instruction to erase: keeps whatever path was already there.
     """
 
     bl_idname = "usd_chunks.pin_prim"
@@ -740,16 +736,12 @@ class USDCHUNKS_OT_pin_prim(bpy.types.Operator):
     node_path: bpy.props.StringProperty()
     param_name: bpy.props.StringProperty()
 
-    def _target(self, context):
+    def execute(self, context):
         tree = getattr(context.space_data, "edit_tree", None)
         node = tree.nodes.get(self.node_path) if tree else None
         chunk = node.get_chunk() if node else None
         # A key, not a name: a prototype row's field is `prototypes.0.proto_path`.
         param = chunk_blender.resolve_key(chunk, self.param_name) if chunk else None
-        return tree, param
-
-    def execute(self, context):
-        _tree, param = self._target(context)
         if param is None:
             self.report({"WARNING"}, f"no such param: {self.param_name}")
             return {"CANCELLED"}
@@ -759,88 +751,6 @@ class USDCHUNKS_OT_pin_prim(bpy.types.Operator):
             self.report({"INFO"}, "nothing picked -- ctrl+click a prim in the viewport")
             return {"CANCELLED"}
         param.value = ",".join(str(p.GetPath()) for p in prims)
-        return {"FINISHED"}
-
-    def invoke(self, context, event):
-        tree, param = self._target(context)
-        if param is None:
-            self.report({"WARNING"}, f"no such param: {self.param_name}")
-            return {"CANCELLED"}
-        scene = param.get_scene()
-        prims = scene.get_selected_prims() if scene else []
-        if prims:
-            param.value = ",".join(str(p.GetPath()) for p in prims)
-            return {"FINISHED"}
-        from usd_chunks.frontends.blender.addon import viewport
-        if not viewport.hydra_view_enabled() or viewport.active_stage() is None:
-            self.report({"INFO"}, "nothing picked -- ctrl+click a prim in the viewport")
-            return {"CANCELLED"}
-        self._tree_name = tree.id_data.name
-        self._window = context.window
-        context.window_manager.modal_handler_add(self)
-        context.window.cursor_modal_set("EYEDROPPER")
-        self.report({"INFO"}, "click a prim in the 3D viewport (Esc to cancel)")
-        if context.workspace is not None:
-            context.workspace.status_text_set(
-                "Eyedropper: click a prim in the 3D viewport, Esc to cancel")
-        return {"RUNNING_MODAL"}
-
-    def _finish(self, context):
-        context.window.cursor_modal_restore()
-        if context.workspace is not None:
-            context.workspace.status_text_set(None)
-
-    def modal(self, context, event):
-        hit = None
-        if event.type == "LEFTMOUSE" and event.value == "PRESS":
-            hit = eyedropper.view3d_region_at(
-                self._window.screen.areas, event.mouse_x, event.mouse_y) is not None
-        action = eyedropper.modal_action(event.type, event.value, hit)
-        if action == "cancel":
-            self._finish(context)
-            return {"CANCELLED"}
-        if action == "pass_through":
-            return {"PASS_THROUGH"}
-        if action != "pick":
-            return {"RUNNING_MODAL"}
-
-        found = eyedropper.view3d_region_at(
-            self._window.screen.areas, event.mouse_x, event.mouse_y)
-        if found is None:
-            self._finish(context)
-            return {"CANCELLED"}
-        area, region = found
-        from usd_chunks.frontends.blender.addon import viewport
-        stage = viewport.active_stage()
-        rv3d = region.data
-        if stage is None or rv3d is None:
-            self._finish(context)
-            return {"CANCELLED"}
-        try:
-            path = viewport.pick_at(
-                viewport._state.get("engine"), stage, rv3d, region,
-                event.mouse_x - region.x, event.mouse_y - region.y)
-        except Exception:
-            logger.debug("eyedropper pick failed", exc_info=True)
-            path = None
-        if not path:
-            self.report({"INFO"}, "nothing under cursor -- click a prim, Esc to cancel")
-            return {"RUNNING_MODAL"}
-        path = viewport.component_of(stage, path)
-        set_picked_prim_paths([path])
-        tree = bpy.data.node_groups.get(self._tree_name)
-        node = tree.nodes.get(self.node_path) if tree else None
-        chunk = node.get_chunk() if node else None
-        param = chunk_blender.resolve_key(chunk, self.param_name) if chunk else None
-        self._finish(context)
-        if param is None:
-            self.report({"WARNING"}, f"no such param: {self.param_name}")
-            return {"CANCELLED"}
-        param.value = path
-        area.tag_redraw()
-        for other in self._window.screen.areas:
-            other.tag_redraw()
-        self.report({"INFO"}, f"picked {path}")
         return {"FINISHED"}
 
 
