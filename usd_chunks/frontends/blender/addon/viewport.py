@@ -10,9 +10,16 @@ usd_chunks import available to it, and chunk_blender_addon.BlenderScene.get_sele
 **Why a draw handler and not a RenderEngine.** A `bpy.types.RenderEngine` renders
 Blender's depsgraph; getting an external stage in means importing it, which converts USD
 to Blender data and throws away the reason to use a Hydra delegate at all. A
-`SpaceView3D` draw handler calls `UsdImagingGL` against the real stage, in Blender's own
-viewport GL context, with Blender's own camera -- no copy, no conversion, and the result
-depth-composites with whatever Blender itself is drawing.
+`SpaceView3D` draw handler calls `UsdImagingGL` against the real stage, with Blender's
+own camera -- no copy, no conversion, and the result depth-composites with whatever
+Blender itself is drawing.
+
+On Windows and Linux that draw happens in Blender's OpenGL viewport context, which is
+what UsdImagingGLEngine.Render presents into. On macOS Blender draws with Metal and has
+no OpenGL context, while Hydra still presents through HgiInterop into an OpenGL
+framebuffer, so Render() finishes without putting pixels on screen.
+`usd_chunks.frontends.blender.metal_present` takes that draw: presentation off, AOVs
+read back, composite with Blender's GPU API.
 
 **The exception that is not an error.** `HgiGL` reports whatever GL errors are PENDING in
 the queue -- including ones Blender's own drawing left there -- from a destructor that runs
@@ -36,6 +43,7 @@ from mathutils import Matrix, Vector
 from pxr import Gf, Glf, Kind, Sdf, Tf, Usd, UsdGeom, UsdImagingGL, UsdLux
 
 from usd_chunks.frontends.blender import delegates
+from usd_chunks.frontends.blender import metal_present
 from usd_chunks.frontends.blender import nodegraph as bg
 
 logger = logging.getLogger(__name__)
@@ -569,10 +577,15 @@ def _draw():
         if lighting:
             _headlight(engine, rv3d, stage)
         try:
-            engine.Render(stage.GetPseudoRoot(), params)
+            # macOS Metal: Hydra presents into OpenGL, which this viewport does not have.
+            if not metal_present.draw(engine, stage, params):
+                engine.Render(stage.GetPseudoRoot(), params)
         except Exception:
             # HgiGL flushing pending GL errors after the draw -- see the module docstring.
             pass
+        metal_error = metal_present.last_error()
+        if metal_error:
+            raise RuntimeError(metal_error)
         if not engine.IsConverged() and not bpy.app.timers.is_registered(_redraw_until_converged):
             bpy.app.timers.register(_redraw_until_converged, first_interval=_CONVERGE_INTERVAL)
         _state["error"] = ""
@@ -600,6 +613,7 @@ def disable_hydra_view() -> None:
         bpy.types.SpaceView3D.draw_handler_remove(_state["handle"], "WINDOW")
         bpy.types.SpaceView3D.draw_handler_remove(_state["lights_handle"], "WINDOW")
         _state.update(handle=None, lights_handle=None, engine=None, stage_id=None)
+        metal_present.reset()
         _redraw()
 
 
