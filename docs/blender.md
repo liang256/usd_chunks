@@ -67,6 +67,11 @@ rotate or scale it, like a Blender object. X, Y or Z locks an axis, named as in 
 Z is up. Click to confirm, Esc to cancel. This changes the chunk's params. A prim no chunk drives gets a Transform chunk.
 The handles are part of the add-on, so there is nothing else to install.
 
+To fill a prim-path field, click the eyedropper beside it. If a prim is already picked,
+the button copies that pick. If nothing is picked, click the prim in the 3D viewport;
+Esc cancels. On macOS, use the eyedropper: Ctrl+click is delivered as a right-click, so
+the Ctrl+Click picker does not run.
+
 A chunk with a box handle (Blockout Box, Blocking Volume) shows a wire box when you pick
 its prim or select its node in the editor. Hover a face to light it, then drag it to move
 that face. Esc puts it back.
@@ -132,6 +137,10 @@ depth buffers, and draws them with Blender's GPU API. Nothing extra to install.
 On Blender 5.x the composite writes depth, so Blender objects occlude the stage the same
 way they do on Windows. Blender 4.3 cannot write fragment depth from a Python shader, so
 there the stage draws on top of Blender objects.
+
+Picking a prim with Ctrl+click works on Windows and Linux. On macOS, Ctrl+click is
+delivered as a right-click, so use the eyedropper beside a prim-path field and then click
+the prim in the 3D viewport.
 
 ## If something is wrong
 

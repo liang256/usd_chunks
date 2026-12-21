@@ -452,6 +452,11 @@ def _disc(centre, radius: float, segments: int = 20) -> list:
     return [(centre[0], centre[1])] + rim
 
 
+def pick_at(engine, stage, rv3d, region, mouse_x, mouse_y):
+    """The prim under a viewport pixel, or None. Used by Ctrl+Click and the eyedropper."""
+    return _pick_prim_path(engine, stage, rv3d, region, mouse_x, mouse_y)
+
+
 def _pick_prim_path(engine, stage, rv3d, region, mouse_x, mouse_y):
     """The prim under (mouse_x, mouse_y).
 

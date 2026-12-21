@@ -275,6 +275,10 @@ This file starts with the first release; development before that is in the commi
   reused. It asks Hydra for the colour AOV only: `SetRendererAov` replaces the output
   set, so a following request for depth dropped colour and the viewport stayed empty.
   The composite quad is drawn without changing Blender's GPU matrices.
+- Blender: the eyedropper beside a PRIM_SELECTION field can pick a prim. If nothing is
+  already picked, the next click in the 3D viewport writes that prim into the field.
+  Ctrl+click still picks on Windows and Linux. On macOS Ctrl+click is delivered as a
+  right-click, so the eyedropper is the way to pick there.
 - A network with an AMD MaterialX Library chunk opens with no cached material catalog
   when the library can't be reached (offline, in the browser editor, or when its server
   refuses the request): the chunk says "Catalog lookup failed" in its status instead of
