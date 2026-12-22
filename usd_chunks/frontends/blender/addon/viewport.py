@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import logging
 import math
+import sys
 import traceback
 
 import bpy
@@ -45,6 +46,7 @@ from pxr import Gf, Glf, Kind, Sdf, Tf, Usd, UsdGeom, UsdImagingGL, UsdLux
 from usd_chunks.frontends.blender import delegates
 from usd_chunks.frontends.blender import metal_present
 from usd_chunks.frontends.blender import nodegraph as bg
+from usd_chunks.frontends.blender import pick_keymap
 
 logger = logging.getLogger(__name__)
 
@@ -912,9 +914,9 @@ def _register_keymap() -> None:
     if kc is None:  # background/headless Blender has no addon keyconfig
         return
     km = kc.keymaps.new(name="3D View", space_type="VIEW_3D")
-    kmi = km.keymap_items.new(USDCHUNKS_OT_pick_prim.bl_idname, "LEFTMOUSE", "PRESS",
-                              ctrl=True)
-    _keymaps.append((km, kmi))
+    for event, mods in pick_keymap.bindings(sys.platform):
+        kmi = km.keymap_items.new(USDCHUNKS_OT_pick_prim.bl_idname, event, "PRESS", **mods)
+        _keymaps.append((km, kmi))
 
 
 def _unregister_keymap() -> None:
