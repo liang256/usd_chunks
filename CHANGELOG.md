@@ -263,6 +263,18 @@ This file starts with the first release; development before that is in the commi
 
 ### Fixed
 
+- Blender on macOS: the live Hydra stage view draws the cooked stage. Blender's viewport
+  uses Metal and has no OpenGL context, while `UsdImagingGLEngine.Render` presents Hydra's
+  AOVs into an OpenGL framebuffer, so the stage never appeared and the view reported no
+  error. On Metal the add-on renders offscreen, reads the colour and depth AOVs, and
+  composites them with Blender's GPU API. Windows and Linux still present through OpenGL.
+  On Blender 4.3 the stage draws over Blender objects, because that version cannot write
+  fragment depth from a Python shader; Blender 5.x can write depth, so a default Cube
+  stays in front of the stage. The Metal path does not call the TfToken destructor:
+  Blender's USD library does not export it. Colour and depth tokens are built once and
+  reused. It asks Hydra for the colour AOV only: `SetRendererAov` replaces the output
+  set, so a following request for depth dropped colour and the viewport stayed empty.
+  The composite quad is drawn without changing Blender's GPU matrices.
 - A network with an AMD MaterialX Library chunk opens with no cached material catalog
   when the library can't be reached (offline, in the browser editor, or when its server
   refuses the request): the chunk says "Catalog lookup failed" in its status instead of

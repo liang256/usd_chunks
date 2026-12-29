@@ -3,7 +3,8 @@
 usd_chunks adds a **USDChunks Editor** node editor to Blender. You build a chunk network
 there, and the 3D viewport shows the result.
 
-You need Blender 4.2 or newer. Tested with Blender 5.1 and 5.2 on Windows.
+You need Blender 4.2 or newer. Tested with Blender 5.1 and 5.2 on Windows. On macOS the
+live Hydra view needs the Metal path described [below](#macos).
 
 ## Install
 
@@ -117,6 +118,20 @@ The live view uses the stage's RenderSettings prim: the one the stage's
 `renderSettingsPrimPath` names, or else the first one under `/Render`. The renderer's own
 settings on it, such as Aurora's `aurora:max_samples` or `aurora:is_denoising_enabled`,
 apply to the live view. A path tracer keeps refining the image until it is done.
+
+## macOS
+
+Blender on macOS draws the 3D viewport with Metal and has no OpenGL context. Hydra still
+renders (Storm uses Metal), but `UsdImagingGLEngine.Render` presents the result into an
+OpenGL framebuffer, so without a Mac-specific path the live stage stays invisible even
+though the cooked USD is fine.
+
+The add-on detects Metal, turns that OpenGL presentation off, reads Hydra's colour and
+depth buffers, and draws them with Blender's GPU API. Nothing extra to install.
+
+On Blender 5.x the composite writes depth, so Blender objects occlude the stage the same
+way they do on Windows. Blender 4.3 cannot write fragment depth from a Python shader, so
+there the stage draws on top of Blender objects.
 
 ## If something is wrong
 
